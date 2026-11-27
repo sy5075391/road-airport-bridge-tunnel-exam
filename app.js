@@ -359,8 +359,7 @@ function submit(reason) {
 }
 
 function scoreRemark(total) {
-  if (total === 100) return ['perfect', '我操，牛逼了'];
-  if (total > 90) return ['excellent', '可以哦，小伙子'];
+  if (total >= 90) return ['perfect', '我操，牛逼了'];
   if (total >= 80) return ['good', '不错哦，再接再厉'];
   return ['low', '搞锤子哦，这么低'];
 }
