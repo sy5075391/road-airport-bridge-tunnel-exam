@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>道路机场与桥隧工程测评</title>
-<link rel="stylesheet" href="styles.css">
+<title>道路机场与桥隧工程刷题与测评</title>
+<link rel="stylesheet" href="styles.css?v=2">
 <script src="question-bank.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=2" defer></script>
 </head>
 <body>
 <header><div class="top">
@@ -17,14 +17,38 @@
   <section id="welcome">
     <div class="hero">
       <p class="year">2026 年 · 公示题库</p>
-      <h1>道路机场与桥隧工程<br>计算机测评</h1>
-      <p>随机抽取 100 题 · 满分 100 分 · 限时 60 分钟</p>
-      <p id="preview-help">请将 HTML 文件解压后用浏览器打开。微信的附件预览可能无法运行测评。</p>
-      <div class="hero-actions" id="hero-actions" hidden>
-        <button class="primary" id="start">开始测评</button>
-        <button class="secondary" id="open-book">错题本</button>
-      </div>
+      <h1 tabindex="-1" id="home-title">道路机场与桥隧工程<br>刷题与测评</h1>
+      <p id="bank-size"></p>
+      <noscript>请在支持 JavaScript 的浏览器中打开网页。</noscript>
     </div>
+    <div class="mode-grid" id="mode-grid" hidden>
+      <section class="card mode">
+        <h2>刷题模式</h2>
+        <p class="note">每题确认后立即显示答案，进度自动保存。</p>
+        <div class="filters">
+          <label>题型 <select id="practice-type"><option value="">全部题型</option></select></label>
+          <label>顺序 <select id="practice-order"><option value="ordered">顺序刷题</option><option value="random">随机刷题</option></select></label>
+        </div>
+        <p class="note mode-status" id="practice-status"></p>
+        <button class="primary" id="start-practice">开始刷题</button>
+      </section>
+      <section class="card mode">
+        <h2>考试模式</h2>
+        <p class="note">随机抽取 100 题 · 满分 100 分 · 限时 60 分钟</p>
+        <p class="note mode-status" id="exam-status"></p>
+        <div class="hero-actions">
+          <button class="primary" id="start">开始考试</button>
+          <button class="secondary" id="last-result" hidden>查看成绩</button>
+        </div>
+      </section>
+      <section class="card mode">
+        <h2>错题本</h2>
+        <p class="note">查看错题和正确答案，重做答对后标记为已掌握。</p>
+        <p class="note mode-status" id="home-book-status"></p>
+        <button class="primary" id="open-book">打开错题本</button>
+      </section>
+    </div>
+    <p class="note locked" id="home-save-note" hidden>当前浏览器无法保存记录，请保持此页面打开。</p>
     <section class="summary" aria-labelledby="rules">
       <h2 class="section-title" id="rules">题型与计分</h2>
       <div class="specs">
@@ -33,31 +57,38 @@
         <div class="spec"><strong>多项选择题</strong><span>30 题 · 每题 1.5 分</span></div>
       </div>
       <p class="note">多选题少选、多选或错选均不得分。交卷后立即显示成绩，时间到自动交卷。</p>
-      <p class="note">判断题和单选题选中即作答，多选题需确认。每题作答后即显示解析并锁定答案。</p>
+      <p class="note">考试中每题只能确认一次，确认后锁定答案。交卷后统一显示正误。</p>
     </section>
   </section>
   <section id="exam" class="exam" hidden>
-    <div class="exam-top"><h1>正在测评</h1><button class="primary" id="submit">提交试卷</button></div>
+    <div class="exam-top"><h1 id="session-title"></h1><div class="hero-actions">
+      <button class="secondary" id="leave-session">返回首页</button>
+      <button class="primary" id="submit">提交试卷</button>
+    </div></div>
     <article class="card question">
       <div class="qmeta"><span class="tag" id="kind"></span><span id="question-score"></span><span id="position"></span></div>
       <h2 id="stem" tabindex="-1"></h2>
       <fieldset class="options" id="options" aria-labelledby="stem"></fieldset>
-      <div class="multi-submit" id="multi-submit" hidden>
-        <button class="secondary" id="check-answer" disabled>确认本题</button>
-        <span class="note">选完所有答案后确认。</span>
+      <div class="multi-submit" id="answer-actions" hidden>
+        <button class="secondary" id="check-answer" disabled>确认答案</button>
+        <span class="note" id="answer-hint"></span>
       </div>
+      <p id="answer-locked" class="note locked" role="status" hidden>答案已锁定，交卷后可查看正误。</p>
       <section id="question-review" class="review" aria-live="polite" aria-label="答案解析" hidden></section>
       <div class="controls">
         <button class="secondary" id="previous">上一题</button>
         <button class="primary" id="next">下一题</button>
+        <button class="primary" id="finish-retry" hidden>完成重做</button>
       </div>
     </article>
     <aside class="card answer-card" aria-labelledby="card-title">
       <h2 id="card-title">答题卡</h2>
       <div id="progress-text" class="note" aria-live="polite"></div>
       <progress id="progress" value="0" max="100" aria-label="答题进度"></progress>
-      <div id="answer-grid"></div>
-      <p class="legend"><span>未答</span><span class="answered">已答</span><span class="current">当前题</span></p>
+      <div id="exam-nav">
+        <div id="answer-grid"></div>
+        <p class="legend"><span>未答</span><span class="answered">已答</span><span class="current">当前题</span></p>
+      </div>
     </aside>
   </section>
   <section id="result" class="result" hidden>
@@ -71,12 +102,21 @@
         <button class="secondary" id="result-book">查看错题本</button>
       </div>
     </div>
+    <div class="card result-review">
+      <h2 class="section-title">答题明细</h2>
+      <div id="result-list" class="question-list"></div>
+    </div>
   </section>
   <section class="book" id="book" hidden aria-labelledby="book-title">
     <div class="book-heading"><h1 id="book-title" tabindex="-1">错题本</h1><button class="secondary" id="close-book">返回首页</button></div>
     <div class="card">
+      <div class="filters book-filters">
+        <label>题型 <select id="book-type"><option value="">全部题型</option></select></label>
+        <label>范围 <select id="book-scope"><option value="pending">待复习</option><option value="all">全部错题</option></select></label>
+        <button class="primary" id="retry-book">重做错题</button>
+      </div>
       <p class="note" id="book-count"></p>
-      <div id="book-list"></div>
+      <div id="book-list" class="question-list"></div>
     </div>
   </section>
 </main>
