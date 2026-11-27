@@ -9,45 +9,28 @@ const ruleByType = new Map(rules.map(rule => [rule.type, rule]));
 const duration = 60 * 60 * 1000;
 const storageKey = 'road-airport-bridge-tunnel-exam-2026-v1';
 const bookKey = storageKey + '-mistakes';
-const practiceKey = storageKey + '-practice';
 const element = id => document.getElementById(id);
 const dialog = element('confirm');
+const answerCard = element('answer-card');
 let state;
-let examState;
 let mode;
 let timer;
 let tiles = [];
 let mistakes = {};
-let practiceData = { sessions: {} };
 let bookFrom = 'welcome';
 
-function store(key, value) {
+function saveBook() {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
+    localStorage.setItem(bookKey, JSON.stringify(mistakes));
   } catch (error) {
     element('home-save-note').hidden = false;
-    return false;
-  }
-}
-
-function save() {
-  if (mode === 'exam') store(storageKey, examState);
-  if (mode === 'practice') store(practiceKey, practiceData);
-}
-
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.ids.length === 100 && saved.ids.every(id => byId.has(id))) return saved;
-  } catch (error) {
-    // An inaccessible or unreadable saved attempt can be replaced by a fresh one.
   }
 }
 
 function show(page) {
   for (const name of ['welcome', 'exam', 'result', 'book']) element(name).hidden = name !== page;
   element('clock').hidden = page !== 'exam' || mode !== 'exam';
+  document.body.classList.toggle('session-open', page === 'exam');
 }
 
 function shuffle(pool, count = pool.length) {
@@ -63,65 +46,40 @@ function sample(rule) {
   return pool.slice(0, rule.count).map(question => question[0]);
 }
 
-function session(ids) {
-  return { ids, answers: {}, drafts: {}, index: 0 };
-}
-
 function start() {
-  const continuing = examState && !examState.submitted;
+  openSession('exam', rules.flatMap(sample));
+  state.deadline = Date.now() + duration;
   updateClock();
-  if (continuing && examState.submitted) {
-    showResult();
-    return;
-  }
-  if (!examState || examState.submitted) {
-    const examId = Date.now();
-    examState = { ...session(rules.flatMap(sample)), examId, deadline: examId + duration };
-    store(storageKey, examState);
-  }
-  openSession('exam', examState);
-  updateClock();
-  clearInterval(timer);
-  if (!examState.submitted) timer = setInterval(updateClock, 250);
+  timer = setInterval(updateClock, 250);
 }
 
-function practiceSelection() {
+function startPractice(focus) {
   const type = element('practice-type').value;
-  const order = element('practice-order').value;
-  return { type, order, key: order + ':' + type };
+  const ids = bank.filter(question => !type || question[1] === type).map(question => question[0]);
+  if (element('practice-order').value === 'random') shuffle(ids);
+  openSession('practice', ids, focus);
 }
 
-function startPractice() {
-  const { type, order, key } = practiceSelection();
-  let practice = practiceData.sessions[key];
-  if (!practice || Object.keys(practice.answers).length === practice.ids.length) {
-    const ids = bank.filter(question => !type || question[1] === type).map(question => question[0]);
-    if (order === 'random') shuffle(ids);
-    practice = practiceData.sessions[key] = session(ids);
-  }
-  practiceData.type = type;
-  practiceData.order = order;
-  openSession('practice', practice);
-  save();
-}
-
-function openSession(nextMode, nextState) {
+function openSession(nextMode, ids, focus = true) {
+  clearInterval(timer);
   mode = nextMode;
-  state = nextState;
+  state = { ids, index: 0, answers: {}, drafts: {} };
   const exam = mode === 'exam';
   element('session-title').textContent = { exam: '考试模式', practice: '刷题模式', retry: '重做错题' }[mode];
-  element('leave-session').textContent = mode === 'retry' ? '返回错题本' : '返回首页';
+  element('leave-session').textContent = mode === 'retry' ? '返回错题本' : '退出';
+  element('practice-filters').hidden = mode !== 'practice';
   element('submit').hidden = !exam;
-  element('exam-nav').hidden = !exam;
-  element('card-title').textContent = exam ? '答题卡' : '答题进度';
+  element('open-answer-card').hidden = !exam;
+  element('check-answer').hidden = exam;
+  element('question-feedback').hidden = exam;
   if (exam) buildGrid();
   show('exam');
-  renderQuestion(true);
+  renderQuestion(focus);
 }
 
 function updateClock() {
-  if (!examState || examState.submitted) return;
-  const remaining = Math.max(0, Math.ceil((examState.deadline - Date.now()) / 1000));
+  if (mode !== 'exam') return;
+  const remaining = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
   const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
   const seconds = String(remaining % 60).padStart(2, '0');
   const display = minutes + ':' + seconds;
@@ -146,7 +104,10 @@ function buildGrid() {
       const tile = document.createElement('button');
       tile.className = 'tile';
       tile.textContent = index + 1;
-      tile.addEventListener('click', () => go(index));
+      tile.addEventListener('click', () => {
+        answerCard.close();
+        go(index);
+      });
       tiles.push(tile);
       grid.append(tile);
     }
@@ -157,8 +118,7 @@ function buildGrid() {
 }
 
 function refreshProgress() {
-  const answered = Object.keys(state.answers).length;
-  if (mode === 'exam') state.ids.forEach((id, index) => {
+  state.ids.forEach((id, index) => {
     const done = Boolean(state.answers[id]);
     const tile = tiles[index];
     tile.classList.toggle('done', done);
@@ -166,19 +126,16 @@ function refreshProgress() {
     if (index === state.index) tile.setAttribute('aria-current', 'step');
     else tile.removeAttribute('aria-current');
   });
-  element('progress').max = state.ids.length;
-  element('progress').value = answered;
-  element('progress-text').textContent = '已答 ' + answered + ' / ' + state.ids.length + ' 题';
+  element('progress-text').textContent = '已答 ' + Object.keys(state.answers).length + ' / ' + state.ids.length + ' 题';
 }
 
 function renderQuestion(focus) {
   const question = byId.get(state.ids[state.index]);
-  const [id, type, text, options, key] = question;
+  const [id, type, text, options] = question;
   const rule = ruleByType.get(type);
   const multi = type === '多选题';
   const exam = mode === 'exam';
   const answer = state.answers[id];
-  const reveal = answer && !exam;
   const selected = answer || state.drafts[id] || '';
   element('kind').textContent = rule.label;
   element('question-score').textContent = rule.points + ' 分';
@@ -196,9 +153,6 @@ function renderQuestion(focus) {
     input.name = 'answer';
     input.value = letter;
     input.checked = selected.includes(letter);
-    input.disabled = Boolean(answer);
-    if (reveal && key.includes(letter)) label.classList.add('correct');
-    if (reveal && input.checked && !key.includes(letter)) label.classList.add('incorrect');
     const prefix = document.createElement('span');
     prefix.className = 'letter';
     prefix.textContent = letter;
@@ -207,21 +161,28 @@ function renderQuestion(focus) {
     label.append(input, prefix, content);
     fieldset.append(label);
   }
-  element('answer-actions').hidden = Boolean(answer);
-  element('check-answer').disabled = !selected;
-  element('answer-hint').textContent = exam ? '确认后，本题答案将锁定。' : '确认后查看答案。';
-  element('answer-locked').hidden = !exam || !answer;
-  const review = element('question-review');
-  review.hidden = !reveal;
-  if (reveal) renderReview(review, question, answer);
-  else review.replaceChildren();
-  refreshProgress();
+  if (exam) refreshProgress();
+  else renderPracticeFeedback(question, answer);
   element('previous').disabled = state.index === 0;
   const last = state.index === state.ids.length - 1;
   element('next').hidden = mode === 'retry' && last;
   element('next').disabled = last;
   element('finish-retry').hidden = mode !== 'retry' || !last;
-  if (focus) stem.focus();
+  element('question-body').scrollTop = 0;
+  element('question-feedback').scrollTop = 0;
+  if (focus) stem.focus({ preventScroll: true });
+}
+
+function renderPracticeFeedback(question, answer) {
+  const [id, , , , key] = question;
+  const feedback = element('question-feedback');
+  const button = element('check-answer');
+  button.disabled = Boolean(answer) || !state.drafts[id];
+  button.textContent = answer ? '已确认' : '确认答案';
+  feedback.classList.toggle('incorrect', Boolean(answer) && !matches(answer, key));
+  feedback.textContent = answer ? (matches(answer, key) ? '答对了' : '答错了') + ' · 正确答案 ' + [...key].join('、') : '';
+  if (!answer) return;
+  for (const input of element('options').querySelectorAll('input')) input.disabled = true;
 }
 
 function matches(answer, key) {
@@ -253,33 +214,26 @@ function renderReview(panel, question, answer) {
   panel.replaceChildren(heading, standard, chosen, note);
 }
 
-function recordMistake(id, answer, examId) {
+function recordMistake(id, answer) {
   const previous = mistakes[id];
-  if (examId && previous?.lastExam === examId) return;
-  mistakes[id] = {
-    answer, count: (previous?.count || 0) + 1, time: Date.now(),
-    lastExam: examId || previous?.lastExam
-  };
+  mistakes[id] = { answer, count: (previous?.count || 0) + 1, time: Date.now() };
 }
 
-function checkAnswer(answer) {
-  updateClock();
+function checkAnswer() {
   const id = state.ids[state.index];
-  if (state.submitted || state.answers[id] || !answer) return;
+  const answer = state.drafts[id];
+  if (mode === 'exam' || state.answers[id] || !answer) return;
+  const question = byId.get(id);
   state.answers[id] = answer;
   delete state.drafts[id];
-  save();
-  if (mode !== 'exam') {
-    if (!matches(answer, byId.get(id)[4])) {
-      recordMistake(id, answer);
-      store(bookKey, mistakes);
-    } else if (mode === 'retry') {
-      mistakes[id].mastered = true;
-      store(bookKey, mistakes);
-    }
+  if (!matches(answer, question[4])) {
+    recordMistake(id, answer);
+    saveBook();
+  } else if (mode === 'retry') {
+    mistakes[id].mastered = true;
+    saveBook();
   }
-  renderQuestion(false);
-  if (mode !== 'exam') element('question-review').scrollIntoView({ block: 'nearest' });
+  renderPracticeFeedback(question, answer);
   const forward = [element('next'), element('finish-retry')].find(button => !button.disabled && !button.hidden);
   (forward || element('stem')).focus({ preventScroll: true });
 }
@@ -329,6 +283,7 @@ function renderBook() {
 
 function showBook(from) {
   mode = undefined;
+  state = undefined;
   bookFrom = from;
   renderBook();
   element('close-book').textContent = from === 'result' ? '返回成绩' : '返回首页';
@@ -338,15 +293,14 @@ function showBook(from) {
 
 function go(index) {
   updateClock();
-  if (state.submitted || index < 0 || index >= state.ids.length) return;
+  if (!state || index < 0 || index >= state.ids.length) return;
   state.index = index;
-  save();
   renderQuestion(true);
 }
 
 function askToSubmit() {
   updateClock();
-  if (state.submitted) return;
+  if (mode !== 'exam') return;
   const unanswered = state.ids.filter(id => !state.answers[id]).length;
   element('confirm-message').textContent = unanswered
     ? '还有 ' + unanswered + ' 道题未作答，交卷后将生成成绩。'
@@ -355,41 +309,33 @@ function askToSubmit() {
 }
 
 function submit(reason) {
-  if (examState.submitted) return;
-  examState.submitted = Date.now() >= examState.deadline ? 'timeout' : reason;
+  if (mode !== 'exam') return;
+  const exam = state;
+  const timedOut = reason === 'timeout' || Date.now() >= exam.deadline;
   clearInterval(timer);
-  store(storageKey, examState);
-  recordExamMistakes();
-  if (dialog.open) dialog.close();
-  if (mode === 'exam') showResult();
-  if (!element('welcome').hidden) renderHome();
-  if (!element('book').hidden) renderBook();
-}
-
-function recordExamMistakes() {
-  if (!examState?.examId || examState.mistakesRecorded) return;
-  for (const [id, answer] of Object.entries(examState.answers)) {
-    if (!matches(answer, byId.get(Number(id))[4])) recordMistake(id, answer, examState.examId);
-  }
-  if (store(bookKey, mistakes)) {
-    examState.mistakesRecorded = true;
-    store(storageKey, examState);
-  }
-}
-
-function showResult() {
   mode = undefined;
-  show('result');
-  let total = 0;
+  state = undefined;
+  if (dialog.open) dialog.close();
+  if (answerCard.open) answerCard.close();
+  const correctByType = new Map(rules.map(rule => [rule.type, 0]));
+  const wrong = [];
+  exam.ids.forEach((id, index) => {
+    const question = byId.get(id);
+    const answer = exam.answers[id];
+    if (!answer) return;
+    if (matches(answer, question[4])) {
+      correctByType.set(question[1], correctByType.get(question[1]) + 1);
+    } else {
+      recordMistake(id, answer);
+      wrong.push(questionDetails(question, answer, '第 ' + (index + 1) + ' 题', '本题得 0 分'));
+    }
+  });
+  if (wrong.length) saveBook();
   const rows = element('breakdown');
   rows.replaceChildren();
+  let total = 0;
   for (const rule of rules) {
-    let correct = 0;
-    for (const id of examState.ids) {
-      const [, type, , , key] = byId.get(id);
-      const answer = examState.answers[id];
-      if (type === rule.type && matches(answer, key)) correct++;
-    }
+    const correct = correctByType.get(rule.type);
     const score = correct * rule.points;
     total += score;
     const row = rows.insertRow();
@@ -398,48 +344,42 @@ function showResult() {
     }
   }
   element('total-score').textContent = total;
-  const answered = Object.keys(examState.answers).length;
-  const method = examState.submitted === 'timeout' ? '时间到，已自动交卷' : '已提交试卷';
-  element('result-note').textContent = method + ' · 已答 ' + answered + ' / 100 题';
-  element('result-list').replaceChildren(...examState.ids.map((id, index) => {
-    const question = byId.get(id);
-    const answer = examState.answers[id] || '';
-    const correct = matches(answer, question[4]);
-    const status = answer ? (correct ? '答对' : '答错') : '未作答';
-    const score = correct ? ruleByType.get(question[1]).points : 0;
-    return questionDetails(question, answer, '第 ' + (index + 1) + ' 题 · ' + status, '得分 ' + score);
-  }));
+  const unanswered = exam.ids.length - Object.keys(exam.answers).length;
+  const method = timedOut ? '时间到，已自动交卷' : '已交卷';
+  element('result-note').textContent = method + ' · ' + unanswered + ' 题未答';
+  element('result-wrong-count').textContent = wrong.length ? wrong.length + ' 道，点击查看详情' : '本次没有答错的题。';
+  element('result-list').replaceChildren(...wrong);
+  showResult();
+}
+
+function showResult() {
+  show('result');
   element('result-title').focus();
 }
 
-function renderHome() {
-  const { type, key } = practiceSelection();
-  const practice = practiceData.sessions[key];
-  const answered = practice ? Object.keys(practice.answers).length : 0;
-  const total = practice?.ids.length ?? (type ? bank.filter(question => question[1] === type).length : bank.length);
-  element('practice-status').textContent = '已刷 ' + answered + ' / ' + total + ' 题';
-  element('start-practice').textContent = answered === total ? '重新刷题' : practice ? '继续刷题' : '开始刷题';
-  const inProgress = examState && !examState.submitted;
-  element('start').textContent = inProgress ? '继续考试' : '开始考试';
-  element('last-result').hidden = !examState?.submitted;
-  element('exam-status').textContent = inProgress
-    ? '考试进行中 · 已答 ' + Object.keys(examState.answers).length + ' / 100 题'
-    : examState ? '上次考试已交卷' : '确认答案后锁定，交卷后查看正误。';
-  element('home-book-status').textContent = Object.values(mistakes).filter(entry => !entry.mastered).length + ' 道题待复习';
-}
-
 function showHome(focus = true) {
+  clearInterval(timer);
+  if (dialog.open) dialog.close();
+  if (answerCard.open) answerCard.close();
   mode = undefined;
+  state = undefined;
   show('welcome');
-  renderHome();
+  element('home-book-status').textContent = Object.values(mistakes).filter(entry => !entry.mastered).length + ' 道题待复习';
   if (focus) element('home-title').focus();
 }
 
 element('start').addEventListener('click', start);
-element('start-practice').addEventListener('click', startPractice);
-element('practice-type').addEventListener('change', renderHome);
-element('practice-order').addEventListener('change', renderHome);
-element('last-result').addEventListener('click', showResult);
+element('start-practice').addEventListener('click', () => {
+  element('practice-type').value = '';
+  element('practice-order').value = 'ordered';
+  startPractice(true);
+});
+element('practice-type').addEventListener('change', () => startPractice(false));
+element('practice-order').addEventListener('change', () => startPractice(false));
+element('open-answer-card').addEventListener('click', () => {
+  updateClock();
+  if (mode === 'exam') answerCard.showModal();
+});
 element('submit').addEventListener('click', askToSubmit);
 element('previous').addEventListener('click', () => go(state.index - 1));
 element('next').addEventListener('click', () => go(state.index + 1));
@@ -448,17 +388,19 @@ element('leave-session').addEventListener('click', () => {
   else showHome();
 });
 element('finish-retry').addEventListener('click', () => showBook(bookFrom));
-element('check-answer').addEventListener('click', () => checkAnswer(state.drafts[state.ids[state.index]]));
+element('check-answer').addEventListener('click', checkAnswer);
 element('options').addEventListener('change', () => {
   updateClock();
-  if (state.submitted) return;
+  if (!state) return;
   const id = state.ids[state.index];
-  if (state.answers[id]) return;
+  const exam = mode === 'exam';
+  if (!exam && state.answers[id]) return;
   const chosen = [...element('options').querySelectorAll('input:checked')].map(input => input.value).join('');
-  if (chosen) state.drafts[id] = chosen;
-  else delete state.drafts[id];
-  save();
-  element('check-answer').disabled = !chosen;
+  const selections = exam ? state.answers : state.drafts;
+  if (chosen) selections[id] = chosen;
+  else delete selections[id];
+  if (exam) refreshProgress();
+  else element('check-answer').disabled = !chosen;
 });
 element('open-book').addEventListener('click', () => showBook('welcome'));
 element('result-book').addEventListener('click', () => showBook('result'));
@@ -466,7 +408,7 @@ element('book-type').addEventListener('change', renderBook);
 element('book-scope').addEventListener('change', renderBook);
 element('retry-book').addEventListener('click', () => {
   const ids = bookEntries().map(([question]) => question[0]);
-  if (ids.length) openSession('retry', session(ids));
+  if (ids.length) openSession('retry', ids);
 });
 element('close-book').addEventListener('click', () => {
   if (bookFrom === 'result') showResult();
@@ -479,21 +421,24 @@ element('confirm-submit').addEventListener('click', event => {
 });
 element('restart').addEventListener('click', () => showHome());
 document.addEventListener('visibilitychange', updateClock);
+window.addEventListener('pageshow', event => {
+  if (event.persisted) showHome(false);
+});
+for (const event of ['copy', 'cut', 'contextmenu', 'dragstart', 'gesturestart', 'gesturechange']) {
+  document.addEventListener(event, input => input.preventDefault());
+}
+document.addEventListener('wheel', event => {
+  if (event.ctrlKey) event.preventDefault();
+}, { passive: false });
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && ['+', '=', '-', '0'].includes(event.key)) event.preventDefault();
+});
 try {
   mistakes = JSON.parse(localStorage.getItem(bookKey)) || {};
-  practiceData = JSON.parse(localStorage.getItem(practiceKey)) || practiceData;
+  localStorage.removeItem(storageKey);
+  localStorage.removeItem(storageKey + '-practice');
 } catch (error) {
   element('home-save-note').hidden = false;
-}
-examState = load();
-if (examState && !examState.drafts) {
-  for (const id of examState.ids) {
-    const answer = examState.answers[id];
-    if (answer && !matches(answer, byId.get(id)[4])) recordMistake(id, answer);
-  }
-  store(bookKey, mistakes);
-  examState.drafts = {};
-  store(storageKey, examState);
 }
 for (const id of ['practice-type', 'book-type']) {
   for (const { type, label } of rules) {
@@ -503,15 +448,6 @@ for (const id of ['practice-type', 'book-type']) {
     element(id).append(option);
   }
 }
-element('practice-type').value = practiceData.type || '';
-element('practice-order').value = practiceData.order || 'ordered';
 element('bank-size').textContent = '公示题库共 ' + bank.length.toLocaleString('zh-CN') + ' 道题';
 element('mode-grid').hidden = false;
 showHome(false);
-if (examState?.submitted) {
-  recordExamMistakes();
-  renderHome();
-} else if (examState) {
-  updateClock();
-  if (!examState.submitted) timer = setInterval(updateClock, 250);
-}

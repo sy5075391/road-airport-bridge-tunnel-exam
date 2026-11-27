@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>道路机场与桥隧工程刷题与测评</title>
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 <script src="question-bank.js" defer></script>
-<script src="app.js?v=2" defer></script>
+<script src="app.js?v=3" defer></script>
 </head>
 <body>
 <header><div class="top">
@@ -24,72 +24,56 @@
     <div class="mode-grid" id="mode-grid" hidden>
       <section class="card mode">
         <h2>刷题模式</h2>
-        <p class="note">每题确认后立即显示答案，进度自动保存。</p>
-        <div class="filters">
-          <label>题型 <select id="practice-type"><option value="">全部题型</option></select></label>
-          <label>顺序 <select id="practice-order"><option value="ordered">顺序刷题</option><option value="random">随机刷题</option></select></label>
-        </div>
-        <p class="note mode-status" id="practice-status"></p>
+        <p class="note">按题型练习，确认后查看答案。</p>
         <button class="primary" id="start-practice">开始刷题</button>
       </section>
       <section class="card mode">
         <h2>考试模式</h2>
         <p class="note">随机抽取 100 题 · 满分 100 分 · 限时 60 分钟</p>
-        <p class="note mode-status" id="exam-status"></p>
-        <div class="hero-actions">
-          <button class="primary" id="start">开始考试</button>
-          <button class="secondary" id="last-result" hidden>查看成绩</button>
-        </div>
+        <button class="primary" id="start">开始考试</button>
       </section>
       <section class="card mode">
         <h2>错题本</h2>
-        <p class="note">查看错题和正确答案，重做答对后标记为已掌握。</p>
         <p class="note mode-status" id="home-book-status"></p>
         <button class="primary" id="open-book">打开错题本</button>
       </section>
     </div>
     <p class="note locked" id="home-save-note" hidden>当前浏览器无法保存记录，请保持此页面打开。</p>
-    <section class="summary" aria-labelledby="rules">
-      <h2 class="section-title" id="rules">题型与计分</h2>
+    <details class="summary">
+      <summary>考试计分规则</summary>
       <div class="specs">
         <div class="spec"><strong>判断题</strong><span>30 题 · 每题 0.5 分</span></div>
         <div class="spec"><strong>单项选择题</strong><span>40 题 · 每题 1 分</span></div>
         <div class="spec"><strong>多项选择题</strong><span>30 题 · 每题 1.5 分</span></div>
       </div>
       <p class="note">多选题少选、多选或错选均不得分。交卷后立即显示成绩，时间到自动交卷。</p>
-      <p class="note">考试中每题只能确认一次，确认后锁定答案。交卷后统一显示正误。</p>
-    </section>
+      <p class="note">交卷前可修改答案。刷题和考试退出后均从头开始。</p>
+    </details>
   </section>
   <section id="exam" class="exam" hidden>
     <div class="exam-top"><h1 id="session-title"></h1><div class="hero-actions">
-      <button class="secondary" id="leave-session">返回首页</button>
-      <button class="primary" id="submit">提交试卷</button>
+      <button class="secondary" id="leave-session">退出</button>
+      <button class="secondary" id="open-answer-card">答题卡</button>
+      <button class="primary" id="submit">交卷</button>
     </div></div>
+    <div class="filters practice-filters" id="practice-filters" hidden>
+      <label><span class="sr">题型</span><select id="practice-type"><option value="">全部题型</option></select></label>
+      <label><span class="sr">顺序</span><select id="practice-order"><option value="ordered">顺序刷题</option><option value="random">随机刷题</option></select></label>
+    </div>
     <article class="card question">
       <div class="qmeta"><span class="tag" id="kind"></span><span id="question-score"></span><span id="position"></span></div>
-      <h2 id="stem" tabindex="-1"></h2>
-      <fieldset class="options" id="options" aria-labelledby="stem"></fieldset>
-      <div class="multi-submit" id="answer-actions" hidden>
-        <button class="secondary" id="check-answer" disabled>确认答案</button>
-        <span class="note" id="answer-hint"></span>
+      <div class="question-body" id="question-body" tabindex="0" aria-labelledby="stem">
+        <h2 id="stem" tabindex="-1"></h2>
+        <fieldset class="options" id="options" aria-labelledby="stem"></fieldset>
       </div>
-      <p id="answer-locked" class="note locked" role="status" hidden>答案已锁定，交卷后可查看正误。</p>
-      <section id="question-review" class="review" aria-live="polite" aria-label="答案解析" hidden></section>
-      <div class="controls">
+      <div class="controls question-controls">
         <button class="secondary" id="previous">上一题</button>
+        <button class="secondary" id="check-answer" disabled>确认答案</button>
         <button class="primary" id="next">下一题</button>
         <button class="primary" id="finish-retry" hidden>完成重做</button>
       </div>
+      <p id="question-feedback" class="feedback" role="status"></p>
     </article>
-    <aside class="card answer-card" aria-labelledby="card-title">
-      <h2 id="card-title">答题卡</h2>
-      <div id="progress-text" class="note" aria-live="polite"></div>
-      <progress id="progress" value="0" max="100" aria-label="答题进度"></progress>
-      <div id="exam-nav">
-        <div id="answer-grid"></div>
-        <p class="legend"><span>未答</span><span class="answered">已答</span><span class="current">当前题</span></p>
-      </div>
-    </aside>
   </section>
   <section id="result" class="result" hidden>
     <div class="card">
@@ -103,7 +87,8 @@
       </div>
     </div>
     <div class="card result-review">
-      <h2 class="section-title">答题明细</h2>
+      <h2 class="section-title">本次错题</h2>
+      <p class="note" id="result-wrong-count"></p>
       <div id="result-list" class="question-list"></div>
     </div>
   </section>
@@ -120,6 +105,15 @@
     </div>
   </section>
 </main>
+<dialog id="answer-card" aria-labelledby="card-title">
+  <div class="book-heading">
+    <h2 id="card-title">答题卡</h2>
+    <form method="dialog"><button class="secondary">关闭</button></form>
+  </div>
+  <p id="progress-text" class="note"></p>
+  <div id="answer-grid"></div>
+  <p class="legend"><span>未答</span><span class="answered">已答</span><span class="current">当前题</span></p>
+</dialog>
 <dialog id="confirm" aria-labelledby="confirm-title">
   <form method="dialog">
     <h2 id="confirm-title">提交试卷？</h2>
