@@ -101,6 +101,7 @@ button.secondary:hover:not(:disabled){background:var(--tint)}
 .result .card{padding:clamp(14px,3vw,26px)}
 .score{display:flex;align-items:baseline;gap:9px;margin:8px 0 0;color:var(--brand)}
 .score strong{font-size:clamp(46px,9vw,64px);line-height:1.1;letter-spacing:-.06em}
+.score-remark{margin:4px 0 8px;font-weight:700;color:var(--brand)}
 table{width:100%;border-collapse:collapse;margin:12px 0;text-align:left}
 th,td{padding:7px;border-bottom:1px solid var(--line)}
 th{font-size:14px;color:var(--muted)}

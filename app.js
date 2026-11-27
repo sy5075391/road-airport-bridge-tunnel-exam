@@ -12,6 +12,7 @@ const bookKey = storageKey + '-mistakes';
 const element = id => document.getElementById(id);
 const dialog = element('confirm');
 const answerCard = element('answer-card');
+const scoreVoice = element('score-voice');
 let state;
 let mode;
 let timer;
@@ -29,6 +30,7 @@ function saveBook() {
 
 function show(page) {
   for (const name of ['welcome', 'exam', 'result', 'book']) element(name).hidden = name !== page;
+  if (page !== 'result') scoreVoice.pause();
   element('clock').hidden = page !== 'exam' || mode !== 'exam';
   document.body.classList.toggle('session-open', page === 'exam');
 }
@@ -349,7 +351,25 @@ function submit(reason) {
   element('result-note').textContent = method + ' · ' + unanswered + ' 题未答';
   element('result-wrong-count').textContent = wrong.length ? wrong.length + ' 道，点击查看详情' : '本次没有答错的题。';
   element('result-list').replaceChildren(...wrong);
+  const [clip, remark] = scoreRemark(total);
+  element('score-remark').textContent = remark;
+  scoreVoice.src = 'assets/audio/scores/' + clip + '.mp3';
   showResult();
+  playScoreVoice();
+}
+
+function scoreRemark(total) {
+  if (total === 100) return ['perfect', '我操，牛逼了'];
+  if (total > 90) return ['excellent', '可以哦，小伙子'];
+  if (total >= 80) return ['good', '不错哦，再接再厉'];
+  return ['low', '搞锤子哦，这么低'];
+}
+
+function playScoreVoice() {
+  scoreVoice.currentTime = 0;
+  scoreVoice.play().catch(() => {
+    // Browsers may require a tap to play audio after an automatic submission.
+  });
 }
 
 function showResult() {
@@ -404,6 +424,7 @@ element('options').addEventListener('change', () => {
 });
 element('open-book').addEventListener('click', () => showBook('welcome'));
 element('result-book').addEventListener('click', () => showBook('result'));
+element('replay-voice').addEventListener('click', playScoreVoice);
 element('book-type').addEventListener('change', renderBook);
 element('book-scope').addEventListener('change', renderBook);
 element('retry-book').addEventListener('click', () => {
