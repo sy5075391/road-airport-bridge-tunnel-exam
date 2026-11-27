@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>道路机场与桥隧工程测评</title>
+<link rel="stylesheet" href="styles.css">
+<script src="question-bank.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="top">
+  <div class="identity"><span class="symbol" aria-hidden="true">▰</span>道路机场与桥隧工程</div>
+  <div id="clock" class="clock" hidden>剩余时间<strong id="time" role="timer">60:00</strong></div>
+</div></header>
+<main>
+  <section id="welcome">
+    <div class="hero">
+      <p class="year">2026 年 · 公示题库</p>
+      <h1>道路机场与桥隧工程<br>计算机测评</h1>
+      <p>随机抽取 100 题 · 满分 100 分 · 限时 60 分钟</p>
+      <p id="preview-help">请将 HTML 文件解压后用浏览器打开。微信的附件预览可能无法运行测评。</p>
+      <div class="hero-actions" id="hero-actions" hidden>
+        <button class="primary" id="start">开始测评</button>
+        <button class="secondary" id="open-book">错题本</button>
+      </div>
+    </div>
+    <section class="summary" aria-labelledby="rules">
+      <h2 class="section-title" id="rules">题型与计分</h2>
+      <div class="specs">
+        <div class="spec"><strong>判断题</strong><span>30 题 · 每题 0.5 分</span></div>
+        <div class="spec"><strong>单项选择题</strong><span>40 题 · 每题 1 分</span></div>
+        <div class="spec"><strong>多项选择题</strong><span>30 题 · 每题 1.5 分</span></div>
+      </div>
+      <p class="note">多选题少选、多选或错选均不得分。交卷后立即显示成绩，时间到自动交卷。</p>
+      <p class="note">判断题和单选题选中即作答，多选题需确认。每题作答后即显示解析并锁定答案。</p>
+    </section>
+  </section>
+  <section id="exam" class="exam" hidden>
+    <div class="exam-top"><h1>正在测评</h1><button class="primary" id="submit">提交试卷</button></div>
+    <article class="card question">
+      <div class="qmeta"><span class="tag" id="kind"></span><span id="question-score"></span><span id="position"></span></div>
+      <h2 id="stem" tabindex="-1"></h2>
+      <fieldset class="options" id="options" aria-labelledby="stem"></fieldset>
+      <div class="multi-submit" id="multi-submit" hidden>
+        <button class="secondary" id="check-answer" disabled>确认本题</button>
+        <span class="note">选完所有答案后确认。</span>
+      </div>
+      <section id="question-review" class="review" aria-live="polite" aria-label="答案解析" hidden></section>
+      <div class="controls">
+        <button class="secondary" id="previous">上一题</button>
+        <button class="primary" id="next">下一题</button>
+      </div>
+    </article>
+    <aside class="card answer-card" aria-labelledby="card-title">
+      <h2 id="card-title">答题卡</h2>
+      <div id="progress-text" class="note" aria-live="polite"></div>
+      <progress id="progress" value="0" max="100" aria-label="答题进度"></progress>
+      <div id="answer-grid"></div>
+      <p class="legend"><span>未答</span><span class="answered">已答</span><span class="current">当前题</span></p>
+    </aside>
+  </section>
+  <section id="result" class="result" hidden>
+    <div class="card">
+      <h1 id="result-title" tabindex="-1">测评成绩</h1>
+      <div class="score"><strong id="total-score"></strong><span>/ 100 分</span></div>
+      <p class="note" id="result-note"></p>
+      <table aria-label="分题型成绩"><thead><tr><th scope="col">题型</th><th scope="col">答对</th><th scope="col">得分</th></tr></thead><tbody id="breakdown"></tbody></table>
+      <div class="hero-actions">
+        <button class="primary" id="restart">返回首页</button>
+        <button class="secondary" id="result-book">查看错题本</button>
+      </div>
+    </div>
+  </section>
+  <section class="book" id="book" hidden aria-labelledby="book-title">
+    <div class="book-heading"><h1 id="book-title" tabindex="-1">错题本</h1><button class="secondary" id="close-book">返回首页</button></div>
+    <div class="card">
+      <p class="note" id="book-count"></p>
+      <div id="book-list"></div>
+    </div>
+  </section>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">提交试卷？</h2>
+    <p id="confirm-message"></p>
+    <div class="controls"><button class="secondary" value="cancel" autofocus>继续答题</button><button class="primary" id="confirm-submit" value="submit">确认交卷</button></div>
+  </form>
+</dialog>
+</body>
+</html>
