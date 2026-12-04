@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>道路机场与桥隧工程刷题与测评</title>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=6">
 <script src="question-bank.js" defer></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=7" defer></script>
 </head>
 <body>
 <header><div class="top">
@@ -24,8 +24,10 @@
     <div class="mode-grid" id="mode-grid" hidden>
       <section class="card mode">
         <h2>刷题模式</h2>
-        <p class="note">按题型练习，确认后查看答案。</p>
-        <button class="primary" id="start-practice">开始刷题</button>
+        <p class="note">顺序刷题自动续接，随机刷题优先未做题和常错题。</p>
+        <p class="note" id="practice-resume" hidden></p>
+        <div class="hero-actions"><button class="primary" id="start-practice">开始刷题</button>
+        <button class="secondary" id="restart-practice" hidden>重新刷一轮</button></div>
       </section>
       <section class="card mode">
         <h2>考试模式</h2>
@@ -37,7 +39,20 @@
         <p class="note mode-status" id="home-book-status"></p>
         <button class="primary" id="open-book">打开错题本</button>
       </section>
+      <section class="card mode">
+        <h2>高频错题库</h2>
+        <p class="note mode-status" id="home-frequent-status"></p>
+        <button class="primary" id="open-frequent-book">练习高频错题</button>
+      </section>
     </div>
+    <section class="card practice-stats" aria-labelledby="stats-title">
+      <div class="book-heading"><h2 id="stats-title">刷题进度</h2>
+      <label>题型 <select id="stats-type"><option value="">全部题型</option></select></label></div>
+      <p id="stats-summary"></p>
+      <progress id="stats-progress" aria-label="已做题目进度" max="1" value="0"></progress>
+      <p class="note" id="stats-accuracy"></p>
+      <p class="note">已做题按题目去重，包含练习、错题重做和已交卷考试。正确率按有结果记录的题目最近一次作答统计。</p>
+    </section>
     <p class="note locked" id="home-save-note" hidden>当前浏览器无法保存记录，请保持此页面打开。</p>
     <details class="summary">
       <summary>考试计分规则</summary>
@@ -47,7 +62,7 @@
         <div class="spec"><strong>多项选择题</strong><span>30 题 · 每题 1.5 分</span></div>
       </div>
       <p class="note">多选题少选、多选或错选均不得分。交卷后立即显示成绩，时间到自动交卷。</p>
-      <p class="note">交卷前可修改答案。刷题和考试退出后均从头开始。</p>
+      <p class="note">交卷前可修改答案。顺序刷题按题型自动保存位置和作答，重新打开后可接着练习。记录保存在当前浏览器。</p>
     </details>
   </section>
   <section id="exam" class="exam" hidden>

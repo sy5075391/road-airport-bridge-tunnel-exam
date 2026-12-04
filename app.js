@@ -9,6 +9,9 @@ const ruleByType = new Map(rules.map(rule => [rule.type, rule]));
 const duration = 60 * 60 * 1000;
 const storageKey = 'road-airport-bridge-tunnel-exam-2026-v1';
 const bookKey = storageKey + '-mistakes';
+const practiceKey = storageKey + '-ordered-progress';
+const historyKey = storageKey + '-history';
+const lastPracticeKey = storageKey + '-last-ordered-type';
 const element = id => document.getElementById(id);
 const dialog = element('confirm');
 const answerCard = element('answer-card');
@@ -19,6 +22,83 @@ let timer;
 let tiles = [];
 let mistakes = {};
 let bookFrom = 'welcome';
+let frequentBook = false;
+let practiceProgress = {};
+let history = {};
+let lastPracticeType = null;
+
+function saveRecord(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    element('home-save-note').hidden = false;
+  }
+}
+
+function savePractice() {
+  if (mode !== 'practice' || state.order !== 'ordered') return;
+  practiceProgress[state.type] = { id: state.ids[state.index], answers: state.answers, drafts: state.drafts };
+  saveRecord(practiceKey, practiceProgress);
+  lastPracticeType = state.type;
+  saveRecord(lastPracticeKey, lastPracticeType);
+}
+
+function recordAttempt(id, answer) {
+  const previous = history[id];
+  const attempts = typeof previous === 'number' ? previous : previous?.attempts || 0;
+  history[id] = { attempts: attempts + 1, correct: matches(answer, byId.get(id)[4]) };
+  saveRecord(historyKey, history);
+}
+
+function prioritizeRandom(ids) {
+  shuffle(ids);
+  const unseen = [];
+  const wrong = [];
+  const reviewed = [];
+  for (const id of ids) {
+    if (!history[id] && !mistakes[id]) unseen.push(id);
+    else if (mistakes[id]?.count) wrong.push(id);
+    else reviewed.push(id);
+  }
+  wrong.sort((a, b) => mistakes[b].count - mistakes[a].count);
+  const mixed = [];
+  while (unseen.length || wrong.length) {
+    const group = [...unseen.splice(0, 12), ...wrong.splice(0, 8)];
+    group.push(...unseen.splice(0, 20 - group.length));
+    group.push(...wrong.splice(0, 20 - group.length));
+    shuffle(group);
+    mixed.push(...group);
+  }
+  ids.splice(0, ids.length, ...mixed, ...reviewed);
+}
+
+function practiceStats(type) {
+  const questions = bank.filter(question => !type || question[1] === type);
+  const done = questions.filter(([id]) => history[id] || mistakes[id]);
+  const known = done.filter(([id]) => typeof history[id]?.correct === 'boolean');
+  const correct = known.filter(([id]) => history[id].correct).length;
+  return { total: questions.length, done: done.length, remaining: questions.length - done.length,
+    accuracy: known.length ? Math.round(correct / known.length * 100) + '%' : '暂无', known: known.length };
+}
+
+function renderPracticeStats() {
+  const stats = practiceStats(element('stats-type').value);
+  element('stats-summary').textContent = '共 ' + stats.total + ' 题 · 已做 ' + stats.done + ' 题 · 未做 ' + stats.remaining + ' 题';
+  element('stats-progress').max = stats.total;
+  element('stats-progress').value = stats.done;
+  element('stats-accuracy').textContent = '最近一次作答正确率 ' + stats.accuracy + ' · 有效记录 ' + stats.known + ' 题';
+}
+
+function renderResume() {
+  const saved = practiceProgress[lastPracticeType];
+  const ids = bank.filter(question => !lastPracticeType || question[1] === lastPracticeType).map(question => question[0]);
+  const index = saved ? ids.indexOf(saved.id) : -1;
+  element('practice-resume').hidden = index < 0;
+  element('start-practice').textContent = index < 0 ? '开始刷题' : '继续刷题';
+  element('practice-resume').textContent = index < 0 ? '' :
+    (lastPracticeType || '全部题型') + ' · 上次刷到第 ' + (index + 1) + ' 题 · 本轮已完成 ' + Object.keys(saved.answers || {}).length + ' 题';
+  element('restart-practice').hidden = index < 0;
+}
 
 function saveBook() {
   try {
@@ -56,16 +136,29 @@ function start() {
 }
 
 function startPractice(focus) {
+  savePractice();
   const type = element('practice-type').value;
+  const order = element('practice-order').value;
   const ids = bank.filter(question => !type || question[1] === type).map(question => question[0]);
-  if (element('practice-order').value === 'random') shuffle(ids);
-  openSession('practice', ids, focus);
+  if (order === 'random') prioritizeRandom(ids);
+  openSession('practice', ids, focus, { type, order });
 }
 
-function openSession(nextMode, ids, focus = true) {
+function openSession(nextMode, ids, focus = true, practice = {}) {
   clearInterval(timer);
   mode = nextMode;
-  state = { ids, index: 0, answers: {}, drafts: {} };
+  state = { ids, index: 0, answers: {}, drafts: {}, ...practice };
+  if (mode === 'practice' && state.order === 'ordered') {
+    const saved = practiceProgress[state.type];
+    if (saved) {
+      state.index = Math.max(0, ids.indexOf(saved.id));
+      for (const name of ['answers', 'drafts']) {
+        state[name] = Object.fromEntries(Object.entries(saved[name] || {}).filter(([id, answer]) =>
+          ids.includes(Number(id)) && typeof answer === 'string' && answer.length > 0 &&
+          [...answer].every(letter => Object.hasOwn(byId.get(Number(id))[3], letter))));
+      }
+    }
+  }
   const exam = mode === 'exam';
   element('session-title').textContent = { exam: '考试模式', practice: '刷题模式', retry: '重做错题' }[mode];
   element('leave-session').textContent = mode === 'retry' ? '返回错题本' : '退出';
@@ -77,6 +170,7 @@ function openSession(nextMode, ids, focus = true) {
   if (exam) buildGrid();
   show('exam');
   renderQuestion(focus);
+  savePractice();
 }
 
 function updateClock() {
@@ -227,6 +321,7 @@ function checkAnswer() {
   if (mode === 'exam' || state.answers[id] || !answer) return;
   const question = byId.get(id);
   state.answers[id] = answer;
+  recordAttempt(id, answer);
   delete state.drafts[id];
   if (!matches(answer, question[4])) {
     recordMistake(id, answer);
@@ -235,6 +330,7 @@ function checkAnswer() {
     mistakes[id].mastered = true;
     saveBook();
   }
+  savePractice();
   renderPracticeFeedback(question, answer);
   const forward = [element('next'), element('finish-retry')].find(button => !button.disabled && !button.hidden);
   (forward || element('stem')).focus({ preventScroll: true });
@@ -245,7 +341,7 @@ function bookEntries() {
   const all = element('book-scope').value === 'all';
   return Object.entries(mistakes)
     .map(([id, entry]) => [byId.get(Number(id)), entry])
-    .filter(([question, entry]) => question && (!type || question[1] === type) && (all || !entry.mastered))
+    .filter(([question, entry]) => question && (!type || question[1] === type) && (frequentBook || all || !entry.mastered) && (!frequentBook || entry.count >= 3))
     .sort((a, b) => b[1].time - a[1].time);
 }
 
@@ -273,17 +369,24 @@ function questionDetails(question, answer, label, status) {
 
 function renderBook() {
   const entries = bookEntries();
-  const scope = element('book-scope').value === 'all' ? '全部错题' : '待复习';
+  element('book-title').textContent = frequentBook ? '高频错题库' : '错题本';
+  element('book-scope').disabled = frequentBook;
+  const scope = frequentBook ? '累计答错 3 次及以上' : element('book-scope').value === 'all' ? '全部错题' : '待复习';
   element('book-count').textContent = entries.length
     ? scope + ' · ' + entries.length + ' 道题'
     : '当前筛选下没有错题。';
   element('retry-book').disabled = entries.length === 0;
   element('book-list').replaceChildren(...entries.map(([question, entry]) =>
-    questionDetails(question, entry.answer, entry.mastered ? '已掌握' : '待复习',
+    questionDetails(question, entry.answer, (entry.count >= 3 ? '★ 高频错题 · ' : '') + (entry.mastered ? '已掌握' : '待复习'),
       '答错 ' + entry.count + ' 次 · 以下是最近一次错答')));
+  for (const [index, [, entry]] of entries.entries()) {
+    element('book-list').children[index].classList.toggle('frequent-mistake', entry.count >= 3);
+  }
 }
 
-function showBook(from) {
+function showBook(from, frequent = frequentBook) {
+  savePractice();
+  frequentBook = frequent;
   mode = undefined;
   state = undefined;
   bookFrom = from;
@@ -297,6 +400,7 @@ function go(index) {
   updateClock();
   if (!state || index < 0 || index >= state.ids.length) return;
   state.index = index;
+  savePractice();
   renderQuestion(true);
 }
 
@@ -325,6 +429,7 @@ function submit(reason) {
     const question = byId.get(id);
     const answer = exam.answers[id];
     if (!answer) return;
+    recordAttempt(id, answer);
     if (matches(answer, question[4])) {
       correctByType.set(question[1], correctByType.get(question[1]) + 1);
     } else {
@@ -377,6 +482,7 @@ function showResult() {
 }
 
 function showHome(focus = true) {
+  savePractice();
   clearInterval(timer);
   if (dialog.open) dialog.close();
   if (answerCard.open) answerCard.close();
@@ -384,15 +490,27 @@ function showHome(focus = true) {
   state = undefined;
   show('welcome');
   element('home-book-status').textContent = Object.values(mistakes).filter(entry => !entry.mastered).length + ' 道题待复习';
+  element('home-frequent-status').textContent = Object.values(mistakes).filter(entry => entry.count >= 3).length + ' 道题累计答错 3 次及以上';
+  renderResume();
+  renderPracticeStats();
   if (focus) element('home-title').focus();
 }
 
 element('start').addEventListener('click', start);
 element('start-practice').addEventListener('click', () => {
-  element('practice-type').value = '';
+  element('practice-type').value = lastPracticeType || '';
   element('practice-order').value = 'ordered';
   startPractice(true);
 });
+element('restart-practice').addEventListener('click', () => {
+  const type = lastPracticeType || '';
+  delete practiceProgress[type];
+  saveRecord(practiceKey, practiceProgress);
+  element('practice-type').value = type;
+  element('practice-order').value = 'ordered';
+  startPractice(true);
+});
+element('stats-type').addEventListener('change', renderPracticeStats);
 element('practice-type').addEventListener('change', () => startPractice(false));
 element('practice-order').addEventListener('change', () => startPractice(false));
 element('open-answer-card').addEventListener('click', () => {
@@ -420,9 +538,11 @@ element('options').addEventListener('change', () => {
   else delete selections[id];
   if (exam) refreshProgress();
   else element('check-answer').disabled = !chosen;
+  savePractice();
 });
-element('open-book').addEventListener('click', () => showBook('welcome'));
-element('result-book').addEventListener('click', () => showBook('result'));
+element('open-book').addEventListener('click', () => showBook('welcome', false));
+element('open-frequent-book').addEventListener('click', () => showBook('welcome', true));
+element('result-book').addEventListener('click', () => showBook('result', false));
 element('replay-voice').addEventListener('click', playScoreVoice);
 element('book-type').addEventListener('change', renderBook);
 element('book-scope').addEventListener('change', renderBook);
@@ -433,14 +553,18 @@ element('retry-book').addEventListener('click', () => {
 element('close-book').addEventListener('click', () => {
   if (bookFrom === 'result') showResult();
   else showHome();
-  element(bookFrom === 'result' ? 'result-book' : 'open-book').focus();
+  element(bookFrom === 'result' ? 'result-book' : frequentBook ? 'open-frequent-book' : 'open-book').focus();
 });
 element('confirm-submit').addEventListener('click', event => {
   event.preventDefault();
   submit('manual');
 });
 element('restart').addEventListener('click', () => showHome());
-document.addEventListener('visibilitychange', updateClock);
+document.addEventListener('visibilitychange', () => {
+  savePractice();
+  updateClock();
+});
+window.addEventListener('pagehide', savePractice);
 window.addEventListener('pageshow', event => {
   if (event.persisted) showHome(false);
 });
@@ -455,12 +579,28 @@ document.addEventListener('keydown', event => {
 });
 try {
   mistakes = JSON.parse(localStorage.getItem(bookKey)) || {};
-  localStorage.removeItem(storageKey);
-  localStorage.removeItem(storageKey + '-practice');
+  practiceProgress = JSON.parse(localStorage.getItem(practiceKey)) || {};
+  history = JSON.parse(localStorage.getItem(historyKey)) || {};
+  lastPracticeType = JSON.parse(localStorage.getItem(lastPracticeKey));
+  if (lastPracticeType === null) lastPracticeType = Object.keys(practiceProgress)[0] ?? null;
+  // Recover available outcomes from records created before statistics were added.
+  for (const [id, entry] of Object.entries(mistakes)) {
+    if (byId.has(Number(id)) && typeof history[id] !== 'object') {
+      history[id] = { attempts: history[id] || entry.count };
+      if (entry.mastered) history[id].correct = true;
+    }
+  }
+  for (const saved of Object.values(practiceProgress)) {
+    for (const [id, answer] of Object.entries(saved.answers || {})) {
+      if (byId.has(Number(id)) && !history[id]) {
+        history[id] = { attempts: 1, correct: matches(answer, byId.get(Number(id))[4]) };
+      }
+    }
+  }
 } catch (error) {
   element('home-save-note').hidden = false;
 }
-for (const id of ['practice-type', 'book-type']) {
+for (const id of ['practice-type', 'book-type', 'stats-type']) {
   for (const { type, label } of rules) {
     const option = document.createElement('option');
     option.value = type;
